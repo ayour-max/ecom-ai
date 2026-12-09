@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>After Effects Style Motion JS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      background: #050507;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      font-family: 'Space Grotesk', sans-serif;
+      color: #fff;
+      overflow: hidden;
+    }
+    canvas {
+      width: 90vw;
+      max-width: 1080px;
+      aspect-ratio: 16/9;
+      border-radius: 16px;
+      box-shadow: 0 25px 70px rgba(0, 0, 0, 0.9), 0 0 40px rgba(99, 102, 241, 0.15);
+      background: #08080c;
+    }
+    .ui {
+      margin-top: 20px;
+      display: flex;
+      gap: 12px;
+    }
+    button {
+      background: #14141d;
+      color: #fff;
+      border: 1px solid #2a2a3c;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover { background: #222230; }
+    button.rec { background: #6366f1; border-color: #6366f1; }
+    button.rec:hover { background: #4f46e5; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <canvas id="motionCanvas" width="1920" height="1080"></canvas>
+
+  <div class="ui">
+    <button onclick="restartMotion()">🔄 Replay</button>
+    <button id="recBtn" class="rec" onclick="exportVideo()">🎬 Render & Download Video</button>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script>
+    const canvas = document.getElementById('motionCanvas');
+    const ctx = canvas.getContext('2d');
+    const recBtn = document.getElementById('recBtn');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const state = {
+      pulse: 1,
+      ringRadius: 0,
+      ringAlpha: 0,
+      camZoom: 1,
+      camShake: 0,
+      gridOffset: 0,
+      text1Y: 120,
+      text1Alpha: 0,
+      text2Scale: 0.5,
+      text2Alpha: 0,
+      lineWidth: 0,
+      shapesRotation: 0,
+      orbitRadius: 420,
+      coreRadius: 0
+    };
+
+    const particles = Array.from({ length: 45 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: Math.random() * 4 + 1,
+      speedY: -(Math.random() * 1.5 + 0.5),
+      alpha: Math.random() * 0.5 + 0.1
+    }));
+
+    function triggerPulse(tl, timePosition, intensity = 1.08) {
+      tl.to(state, {
+        pulse: intensity,
+        camShake: 8,
+        ringRadius: 80,
+        ringAlpha: 0.9,
+        duration: 0.08,
+        ease: "power2.out"
+      }, timePosition)
+      .to(state, {
+        pulse: 1,
+        camShake: 0,
+        ringRadius: 650,
+        ringAlpha: 0,
+        duration: 0.65,
+        ease: "expo.out"
+      }, timePosition + 0.08);
+    }
+
+    const masterTL = gsap.timeline({ repeat: -1, repeatDelay: 0.5, paused: true });
+
+    function setupTimeline() {
+      masterTL.clear();
+
+      masterTL.to(state, { coreRadius: 140, duration: 0.7, ease: "elastic.out(1, 0.5)" }, 0)
+              .to(state, { text1Y: 0, text1Alpha: 1, duration: 0.6, ease: "power4.out" }, 0.2)
+              .to(state, { lineWidth: 520, duration: 0.5, ease: "expo.out" }, 0.3);
+
+      triggerPulse(masterTL, 0.2, 1.12);
+      triggerPulse(masterTL, 1.2, 1.07);
+      triggerPulse(masterTL, 2.2, 1.10);
+
+      masterTL.to(state, { text1Y: -120, text1Alpha: 0, lineWidth: 0, coreRadius: 0, duration: 0.35, ease: "power3.in" }, 2.8)
+              .to(state, { camZoom: 1.15, duration: 0.4, ease: "power2.inOut" }, 2.8);
+
+      masterTL.to(state, { text2Scale: 1, text2Alpha: 1, duration: 0.5, ease: "back.out(1.7)" }, 3.15);
+      triggerPulse(masterTL, 3.15, 1.16);
+      triggerPulse(masterTL, 4.0, 1.09);
+      triggerPulse(masterTL, 4.8, 1.14);
+
+      masterTL.to(state, { text2Scale: 1.8, text2Alpha: 0, camZoom: 1, duration: 0.45, ease: "power4.in" }, 5.5);
+    }
+
+    gsap.to(state, { shapesRotation: Math.PI * 2, duration: 12, repeat: -1, ease: "none" });
+    gsap.to(state, { gridOffset: 60, duration: 2, repeat: -1, ease: "none" });
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+
+      const shakeX = (Math.random() - 0.5) * state.camShake;
+      const shakeY = (Math.random() - 0.5) * state.camShake;
+      ctx.translate(W / 2 + shakeX, H / 2 + shakeY);
+      ctx.scale(state.camZoom * state.pulse, state.camZoom * state.pulse);
+      ctx.translate(-W / 2, -H / 2);
+
+      const bgGrad = ctx.createRadialGradient(W/2, H/2, 50, W/2, H/2, W*0.7);
+      bgGrad.addColorStop(0, '#141428');
+      bgGrad.addColorStop(1, '#050508');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(99, 102, 241, 0.08)';
+      ctx.lineWidth = 2;
+      const step = 60;
+      for (let x = (state.gridOffset % step); x < W; x += step) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = (state.gridOffset % step); y < H; y += step) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      particles.forEach(p => {
+        p.y += p.speedY * state.pulse;
+        if (p.y < 0) p.y = H;
+        ctx.fillStyle = `rgba(165, 180, 252, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (state.ringAlpha > 0.01) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(129, 140, 248, ${state.ringAlpha})`;
+        ctx.lineWidth = 6;
+        ctx.shadowColor = '#818cf8';
+        ctx.shadowBlur = 25;
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, state.ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(state.shapesRotation);
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI * 2) / 6;
+        const sx = Math.cos(angle) * state.orbitRadius;
+        const sy = Math.sin(angle) * state.orbitRadius;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(-state.shapesRotation * 2);
+        ctx.strokeStyle = i % 2 === 0 ? '#6366f1' : '#ec4899';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(-18, -18, 36, 36);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      if (state.coreRadius > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([15, 15]);
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, state.coreRadius * 1.8, -state.shapesRotation, Math.PI * 2 - state.shapesRotation);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (state.text1Alpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = state.text1Alpha;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.font = '800 115px "Syne", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(99, 102, 241, 0.6)';
+        ctx.shadowBlur = 30;
+        ctx.fillText('NEXT LEVEL MOTION', W / 2, H / 2 - 20 + state.text1Y);
+
+        ctx.fillStyle = '#6366f1';
+        ctx.fillRect(W / 2 - state.lineWidth / 2, H / 2 + 55 + state.text1Y, state.lineWidth, 6);
+
+        ctx.font = '700 32px "Space Grotesk", sans-serif';
+        ctx.fillStyle = '#a5b4fc';
+        ctx.fillText('ENGINEERED WITH PURE JAVASCRIPT', W / 2, H / 2 + 110 + state.text1Y);
+        ctx.restore();
+      }
+
+      if (state.text2Alpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = state.text2Alpha;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(state.text2Scale, state.text2Scale);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.strokeStyle = '#ec4899';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(-480, -130, 960, 260);
+
+        ctx.font = '800 125px "Syne", sans-serif';
+        const textGrad = ctx.createLinearGradient(-400, 0, 400, 0);
+        textGrad.addColorStop(0, '#ffffff');
+        textGrad.addColorStop(0.5, '#c084fc');
+        textGrad.addColorStop(1, '#f472b6');
+        ctx.fillStyle = textGrad;
+        ctx.fillText('FEEL THE PULSE', 0, -15);
+
+        ctx.font = '700 30px "Space Grotesk", sans-serif';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('60 FPS • SMOOTH KEYFRAMES • SHARP VECTOR', 0, 75);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    // انتظار تحميل الخطوط قبل تشغيل التايملاين
+    document.fonts.ready.then(() => {
+      setupTimeline();
+      masterTL.play();
+      render();
+    });
+
+    function restartMotion() {
+      masterTL.restart();
+    }
+
+    function exportVideo() {
+      const stream = canvas.captureStream(60);
+      const mimeTypes = [
+        'video/webm;codecs=vp9',
+        'video/webm',
+        'video/mp4'
+      ];
+      const supportedType = mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      const ext = supportedType.includes('mp4') ? 'mp4' : 'webm';
+
+      const recorder = new MediaRecorder(stream, {
+        ...(supportedType && { mimeType: supportedType }),
+        videoBitsPerSecond: 8000000
+      });
+
+      const chunks = [];
+      recBtn.disabled = true;
+      recBtn.textContent = '⏺️ Rendering (6s)...';
+
+      recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: supportedType || 'video/webm' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `after-effects-motion.${ext}`;
+        a.click();
+        recBtn.disabled = false;
+        recBtn.textContent = '🎬 Render & Download Video';
+      };
+
+      restartMotion();
+      recorder.start();
+      setTimeout(() => recorder.stop(), 6000);
+    }
+  </script>
+</body>
+</html>
